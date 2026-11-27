@@ -2,7 +2,7 @@
 
 This small adapter exposes the CLIProxyAPI management endpoints used by T3
 Code's Usage → Limits integration and reads account data from codex-lb's
-API-key-authenticated `/api/proxy-management/accounts` endpoint.
+`/api/accounts` endpoint.
 
 Supported endpoints:
 
@@ -38,7 +38,7 @@ Environment variables:
 | `T3_CLB_HUB_UPSTREAM` | `http://127.0.0.1:2455` | codex-lb base URL |
 | `T3_CLB_HUB_UPSTREAM_API_KEY` | optional | Bearer credential for codex-lb |
 | `T3_CLB_HUB_UPSTREAM_API_KEY_FILE` | `~/.config/codex-lb/client-api-key` | Read the codex-lb credential from a file instead |
-| `T3_CLB_HUB_DASHBOARD_IDENTITY` | optional | Passwordless trusted-header identity for reset-credit operations |
+| `T3_CLB_HUB_DASHBOARD_IDENTITY` | optional | Passwordless trusted-header identity for account listing and reset-credit operations |
 | `T3_CLB_HUB_DASHBOARD_LOCAL_ADDRESS` | `127.0.0.2` | Dedicated loopback source address for dashboard requests |
 
 The environment value takes precedence. Otherwise, the bridge reads the key
@@ -50,18 +50,19 @@ variable. Its environment value also takes precedence over the file.
 Keep the listener on loopback when exposing it through Tailscale Serve. In T3
 Code, use the Serve URL and the same management key.
 
-## Passwordless reset-credit access
+## Passwordless dashboard access
 
-Account summaries accept a proxy API key, but codex-lb's reset-credit routes
+codex-lb's account listing (`/api/accounts`) and reset-credit routes
 authenticate a dashboard account. Set `T3_CLB_HUB_DASHBOARD_IDENTITY=t3-hub`
 to authenticate those requests with `X-T3-Hub-User: t3-hub` from a dedicated
 loopback source. The hub retains its management-key authentication and its
-account-scoped upstream API key. It never forwards caller-supplied identity
-headers, exposes dashboard credentials, or grants arbitrary dashboard access.
+upstream API key for `/backend-api/codex/models`. It never forwards
+caller-supplied identity headers, exposes dashboard credentials, or grants
+arbitrary dashboard access.
 
 This mode requires an HTTP IPv4 loopback upstream. Redirects are returned
-without following them. The ordinary summary/model requests keep using the
-upstream API key and do not carry a dashboard identity.
+without following them. Model catalog requests keep using the upstream API key
+and do not carry a dashboard identity.
 
 Configure codex-lb through its existing deployment environment:
 

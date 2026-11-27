@@ -23,9 +23,11 @@ function client(baseUrl: string, timeoutMs = 1_000) {
 
 test("dashboard transport rejects arbitrary paths and methods before connecting", () => {
   const run = client("http://127.0.0.1:1");
-  for (const destination of ["/api/dashboard-users", "/api/accounts/../rate-limit-reset-credits", "/api/accounts/a?b/rate-limit-reset-credits"]) {
+  for (const destination of ["/api/dashboard-users", "/api/accounts/a", "/api/accounts?x=1", "/api/accounts/../rate-limit-reset-credits", "/api/accounts/a?b/rate-limit-reset-credits"]) {
     expect(() => run(destination)).toThrow("path");
   }
+  expect(() => run("/api/accounts", { method: "POST" })).toThrow("method");
+  expect(() => run("/api/accounts", { method: "DELETE" })).toThrow("method");
   expect(() => run(path, { method: "DELETE" })).toThrow("method");
   expect(() => run(path, { method: "POST" })).toThrow("method");
   expect(() => run(`${path}/consume`)).toThrow("method");

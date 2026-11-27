@@ -30,14 +30,17 @@ export function createDashboardClient(options: DashboardOptions) {
   }
 
   return (path: string, init?: RequestInit): Promise<Response> => {
-    // Keep this privileged transport confined to the two reset-credit operations.
-    if (!/^\/api\/accounts\/(?!\.{1,2}\/)[^/?#]+\/rate-limit-reset-credits(?:\/consume)?$/.test(path)) {
+    // Keep this privileged transport confined to account listing and reset-credit operations.
+    const isAccountsList = path === "/api/accounts";
+    const isResetCredits = /^\/api\/accounts\/(?!\.{1,2}\/)[^/?#]+\/rate-limit-reset-credits(?:\/consume)?$/.test(path);
+    if (!isAccountsList && !isResetCredits) {
       throw new Error("Unsupported dashboard request path");
     }
     const method = init?.method ?? "GET";
-    if ((method === "GET" && path.endsWith("/consume")) ||
-        (method === "POST" && !path.endsWith("/consume")) ||
-        (method !== "GET" && method !== "POST")) {
+    if ((isAccountsList && method !== "GET") ||
+        (isResetCredits && ((method === "GET" && path.endsWith("/consume")) ||
+          (method === "POST" && !path.endsWith("/consume")) ||
+          (method !== "GET" && method !== "POST")))) {
       throw new Error("Unsupported dashboard request method");
     }
     const body = typeof init?.body === "string" ? init.body : undefined;

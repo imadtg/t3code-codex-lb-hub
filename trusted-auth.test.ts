@@ -16,7 +16,7 @@ const upstream = createServer(async (request: IncomingMessage, response) => {
     bearer: request.headers.authorization, body: Buffer.concat(chunks).toString(),
   });
   response.setHeader("content-type", "application/json");
-  if (request.url === "/api/proxy-management/accounts") {
+  if (request.url === "/api/accounts") {
     response.end(JSON.stringify({ accounts }));
     return;
   }
@@ -55,13 +55,13 @@ function request(account = "account-a", consume = false) {
 }
 
 describe("trusted dashboard requests through the hub", () => {
-  test("uses a fixed identity and dedicated peer only for reset-credit requests", async () => {
+  test("uses a fixed identity and dedicated peer for account listing and reset-credit requests", async () => {
     const run = handler();
     const result = await (await run(request())).json();
     expect(result.status_code).toBe(200);
     expect(JSON.parse(result.body).credits[0].id).toBe("credit-a");
     expect(seen.at(-1)).toMatchObject({ peer: "127.0.0.2", identity: "t3-hub", bearer: undefined });
-    expect(seen.at(-2)).toMatchObject({ path: "/api/proxy-management/accounts", peer: "127.0.0.1", identity: undefined, bearer: "Bearer api-key" });
+    expect(seen.at(-2)).toMatchObject({ path: "/api/accounts", peer: "127.0.0.2", identity: "t3-hub", bearer: undefined });
     await run(new Request("http://hub.test/v0/management/auth-files/models", { headers: { authorization: "Bearer hub-key" } }));
     expect(seen.at(-1)).toMatchObject({ path: "/backend-api/codex/models", identity: undefined, bearer: "Bearer api-key" });
   });
@@ -72,10 +72,10 @@ describe("trusted dashboard requests through the hub", () => {
     expect(seen.at(-1)).toMatchObject({ peer: "127.0.0.2", identity: "t3-hub", body: JSON.stringify({ redeemRequestId: "request-a" }) });
   });
 
-  test("keeps account-assignment restrictions before elevated requests", async () => {
-    const before = seen.filter((r) => r.identity).length;
+  test("rejects unknown accounts before sending reset-credit requests", async () => {
+    const before = seen.filter((r) => r.path.includes("rate-limit-reset-credits")).length;
     expect((await handler()(request("unassigned-account"))).status).toBe(400);
-    expect(seen.filter((r) => r.identity).length).toBe(before);
+    expect(seen.filter((r) => r.path.includes("rate-limit-reset-credits")).length).toBe(before);
   });
 
   test("management authentication cannot be replaced by an identity header", async () => {

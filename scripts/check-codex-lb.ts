@@ -71,7 +71,6 @@ try {
     expectedIdentity: { provider: "trusted_header", subject: "t3-hub" },
   });
   const apiKey = (await admin("/api/api-keys", { name: "isolated-hub" })).key;
-  const restrictedKey = (await admin("/api/api-keys", { name: "isolated-scoped-hub", assignedAccountIds: ["account-a"] })).key;
   hub = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: createHubHandler({
     upstreamBaseUrl: base, upstreamApiKey: apiKey, managementKey: "isolated-key", dashboardIdentity: "t3-hub",
   }) });
@@ -101,34 +100,31 @@ try {
   assert.equal(JSON.parse((await credits("account-a")).payload.body).credits.filter((c: { status: string }) => c.status === "available").length, 1);
   // Ordinary gateway connections and spoofed forwarded peers cannot assert the hub identity.
   for (const extra of [{}, { "X-Forwarded-For": "127.0.0.2" }, { "X-Forwarded-For": "127.0.0.2", "X-Real-IP": "127.0.0.2", Forwarded: "for=127.0.0.2" }]) {
-    const denied = await fetch(`${base}/api/accounts/account-b/rate-limit-reset-credits`, {
-      headers: { "X-T3-Hub-User": "t3-hub", ...extra }, signal: AbortSignal.timeout(10_000),
-    });
-    assert.equal(denied.status, 401);
+    for (const target of ["/api/accounts", "/api/accounts/account-b/rate-limit-reset-credits"]) {
+      const denied = await fetch(`${base}${target}`, {
+        headers: { "X-T3-Hub-User": "t3-hub", ...extra }, signal: AbortSignal.timeout(10_000),
+      });
+      assert.equal(denied.status, 401);
+    }
   }
-  const limited = createHubHandler({ upstreamBaseUrl: base, upstreamApiKey: restrictedKey,
-    managementKey: "isolated-key", dashboardIdentity: "t3-hub" });
-  const unavailable = await limited(new Request("http://hub.test/v0/management/api-call", {
-    method: "POST", headers: { authorization: "Bearer isolated-key" },
-    body: JSON.stringify({ auth_index: "account-b", method: "GET", url: "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits" }),
-  }));
-  assert.equal(unavailable.status, 400);
   const unknown = createHubHandler({ upstreamBaseUrl: base, upstreamApiKey: apiKey,
     managementKey: "isolated-key", dashboardIdentity: "unknown-service" });
-  const unknownResult = await unknown(new Request("http://hub.test/v0/management/api-call", {
-    method: "POST", headers: { authorization: "Bearer isolated-key" },
-    body: JSON.stringify({ auth_index: "account-a", method: "GET", url: "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits" }),
+  const unknownListed = await unknown(new Request("http://hub.test/v0/management/auth-files", {
+    headers: { authorization: "Bearer isolated-key" },
   }));
-  assert.equal((await unknownResult.json()).status_code, 401);
+  assert.equal(unknownListed.status, 502);
   await admin(`/api/dashboard-users/${user.user.id}`, { roleId: viewer }, "PATCH");
   assert.equal((await credits("account-b")).payload.status_code, 200);
   const forbidden = (await credits("account-b", true)).payload;
   assert.equal(forbidden.status_code, 403);
   assert.equal(JSON.parse(forbidden.body).error.param, "accounts:write");
   await admin(`/api/dashboard-users/${user.user.id}`, { status: "disabled" }, "PATCH");
-  assert.equal((await credits("account-b")).payload.status_code, 401);
+  const refreshed = await fetch(`${hubBase}/v0/management/auth-files/refresh`, {
+    method: "POST", headers: { authorization: "Bearer isolated-key" },
+  });
+  assert.equal(refreshed.status, 502);
   assert.equal((await admin("/api/dashboard-auth/session")).authenticated, true);
-  console.log("PASS: two-account counts, simulated redemption, key scoping, identity/forwarding spoof rejection, unknown identity rejection, Viewer denial, revocation, and admin password-session fallback");
+  console.log("PASS: two-account counts, simulated redemption, identity/forwarding spoof rejection, unknown identity rejection, Viewer denial, revocation, and admin password-session fallback");
 } finally {
   hub?.stop(true);
   fixture.kill("SIGTERM");
